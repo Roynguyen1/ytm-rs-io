@@ -13,7 +13,6 @@ bytes = "1.12.1"
 crossbeam-channel = "0.5.17"
 directories = "6.0.0"
 discord-rich-presence = "1.1.0"
-eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11"] }
 egui = { version = "0.37.0", features = ["monochrome_emoji_fonts"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 egui_extras = { version = "0.37.0", default-features = false, features = ["image"] }
@@ -36,11 +35,7 @@ sha2 = "0.10.9"
 hmac = "0.12.1"
 serde_json = "1.0.151"
 souvlaki = "0.8.3"
-tao = "0.37.1"
 tokio = { version = "1.53.2", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-wry = "0.57.0"
-rfd = "0.17.2"
-tray-icon = "0.26.1"
 url = "2.5.8"
 # The opt-in renderer: Vulkan, Metal on macOS (renderer.rs).
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal"] }
@@ -55,7 +50,6 @@ unicode-bidi = "0.3"
 # Cutting the tray menu's song line between letters a reader sees as one (tray.rs).
 unicode-segmentation = "1.13.3"
 # System-wide media shortcuts (hotkeys.rs).
-global-hotkey = "0.9"
 # The interface in the listener's language, from locales/, built in (i18n.rs).
 fluent-templates = "0.15.1"
 # The system's languages, for the default one.
@@ -81,6 +75,22 @@ plist = "1.10.4"
 realfft = "3.5"
 crc32fast = "1.5.2"
 uuid = { version = "1.27", features = ["v4"] }
+
+# Desktop only. iOS has no OpenGL window system (glutin), no tray, no global shortcuts,
+# no file-dialog crate and no second webview window: see the iOS section below.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11"] }
+tao = "0.37.1"
+wry = "0.57.0"
+rfd = "0.17.2"
+tray-icon = "0.26.1"
+global-hotkey = "0.9"
+
+# iOS: Metal through wgpu only; the rest of the desktop shell is stubbed out (src/ios/).
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "links", "accesskit", "persistence"] }
+# rquickjs ships no pre-made bindings for iOS: generate them (needs libclang, present on macOS).
+rquickjs = { version = "0.14.0", features = ["bindgen"] }
 
 [target.'cfg(windows)'.dependencies]
 # Windows Credential Manager, for the Google and Spotify sign-ins.

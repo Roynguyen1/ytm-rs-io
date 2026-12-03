@@ -33,6 +33,11 @@ pub fn retry_args(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<String>
 /// The saved choice; wgpu falls back to OpenGL when no adapter for it answers, since a
 /// window that fails to open can't be switched back from inside the app.
 pub fn init(data_dir: &Path) -> Renderer {
+    // iOS has no OpenGL window system for eframe: always Metal, through wgpu.
+    if cfg!(target_os = "ios") {
+        let _ = ACTIVE.set(Renderer::Wgpu);
+        return Renderer::Wgpu;
+    }
     let mut r = if retrying() { Renderer::Wgpu } else { load(data_dir) };
     if r == Renderer::Wgpu && !available() {
         log::warn!("renderer: no {} adapter; drawing with OpenGL", api_name());
@@ -44,7 +49,7 @@ pub fn init(data_dir: &Path) -> Renderer {
 
 /// The renderer this run draws with.
 pub fn active() -> Renderer {
-    *ACTIVE.get_or_init(|| Renderer::OpenGl)
+    *ACTIVE.get_or_init(|| if cfg!(target_os = "ios") { Renderer::Wgpu } else { Renderer::OpenGl })
 }
 
 pub fn load(data_dir: &Path) -> Renderer {
@@ -60,11 +65,11 @@ pub fn save(data_dir: &Path, r: Renderer) -> std::io::Result<()> {
 
 /// The API wgpu draws through here.
 pub fn api_name() -> &'static str {
-    if cfg!(target_os = "macos") { "Metal" } else { "Vulkan" }
+    if cfg!(any(target_os = "macos", target_os = "ios")) { "Metal" } else { "Vulkan" }
 }
 
 pub fn backends() -> wgpu::Backends {
-    if cfg!(target_os = "macos") { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN }
+    if cfg!(any(target_os = "macos", target_os = "ios")) { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN }
 }
 
 /// eframe's wgpu settings: only [`backends`], so "Vulkan" never quietly means DX12 or GL.

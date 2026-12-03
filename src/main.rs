@@ -20,12 +20,17 @@ mod canvas;
 mod deeplink;
 mod discord;
 mod downloads;
+#[cfg(not(target_os = "ios"))]
 mod hotkeys;
 mod images;
 mod jam;
 mod innertube;
 mod jsc;
 mod lastfm;
+#[cfg(target_os = "ios")]
+#[path = "ios/login.rs"]
+mod login;
+#[cfg(not(target_os = "ios"))]
 mod login;
 mod listenbrainz;
 mod locale;
@@ -44,7 +49,15 @@ mod stream;
 mod theme;
 mod transfer;
 mod translate;
+#[cfg(target_os = "ios")]
+#[path = "ios/tray.rs"]
 mod tray;
+#[cfg(not(target_os = "ios"))]
+mod tray;
+#[cfg(target_os = "ios")]
+#[path = "ios/turnstile.rs"]
+mod turnstile;
+#[cfg(not(target_os = "ios"))]
 mod turnstile;
 mod ui;
 mod update;
@@ -155,10 +168,14 @@ fn main() -> eframe::Result {
     }
     let options = eframe::NativeOptions {
         viewport,
+        #[cfg(not(target_os = "ios"))]
         renderer: match renderer {
             renderer::Renderer::OpenGl => eframe::Renderer::Glow,
             renderer::Renderer::Wgpu => eframe::Renderer::Wgpu,
         },
+        // iOS has no OpenGL window system for eframe: Metal, through wgpu.
+        #[cfg(target_os = "ios")]
+        renderer: eframe::Renderer::Wgpu,
         persist_window: !background,
         // Settings live with the rest of the data: beside the portable exe, or a
         // YTM_DATA_DIR profile (e.g. a clean signed-out one for screenshots).
@@ -169,6 +186,7 @@ fn main() -> eframe::Result {
         stencil_buffer: 0,
         // Dev hooks: YTM_FPS paces frames itself (see `ui::pace`), so vsync is off;
         // YTM_NO_VSYNC turns it off as a driver forcing it off would.
+        #[cfg(not(target_os = "ios"))]
         glow_options: eframe::egui_glow::GlowConfiguration {
             vsync: std::env::var_os("YTM_FPS").is_none() && std::env::var_os("YTM_NO_VSYNC").is_none(),
             ..Default::default()
@@ -251,6 +269,9 @@ fn main() -> eframe::Result {
 
             // Which GL driver this is, for reports of drawing problems (Windows on ARM runs
             // GL through Mesa's D3D12 layer), and for the title bar's driver workaround.
+            #[cfg(target_os = "ios")]
+            let gl_vendor: Option<String> = None;
+            #[cfg(not(target_os = "ios"))]
             let gl_vendor = cc.gl.as_ref().map(|gl| {
                 use eframe::glow::HasContext;
                 // SAFETY: plain string queries on the current context.
@@ -290,12 +311,19 @@ fn main() -> eframe::Result {
             // The animated background needs the GPU context; without it the UI falls back
             // to a flat gradient.
             let shader = std::env::var_os("YTM_NO_SHADER").is_none();
+            #[cfg(not(target_os = "ios"))]
             if let Some(gl) = &cc.gl {
                 shader::install_glass(gl);
             }
+            #[cfg(not(target_os = "ios"))]
             let bg = match (&cc.gl, &cc.wgpu_render_state) {
                 (Some(gl), _) if shader => shader::Background::new(gl).map_err(|e| log::warn!("background shader unavailable: {e:#}")).ok(),
                 (_, Some(rs)) if shader => Some(shader::Background::new_wgpu(rs)),
+                _ => None,
+            };
+            #[cfg(target_os = "ios")]
+            let bg = match &cc.wgpu_render_state {
+                Some(rs) if shader => Some(shader::Background::new_wgpu(rs)),
                 _ => None,
             };
 

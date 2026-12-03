@@ -13,6 +13,10 @@ mod comments;
 mod dev;
 mod dialogs;
 mod find;
+#[cfg(target_os = "ios")]
+#[path = "../ios/ui_hotkeys.rs"]
+mod hotkeys;
+#[cfg(not(target_os = "ios"))]
 mod hotkeys;
 mod integrations;
 mod jam;
@@ -2305,12 +2309,26 @@ impl eframe::App for App {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.settle_now();
         if let (Some(bg), Some(gl)) = (&self.bg, gl) {
             bg.destroy(gl);
             crate::shader::destroy_glass(gl);
         }
+        self.finish_exit();
+    }
+
+    #[cfg(target_os = "ios")]
+    fn on_exit(&mut self) {
+        self.settle_now();
+        self.finish_exit();
+    }
+}
+
+impl App {
+    /// What closing does once the GPU state is gone (shared by both `on_exit`s).
+    fn finish_exit(&mut self) {
         // A downloaded update installs as the app closes (and relaunches it when the
         // user asked to restart).
         let update_ready = self.updater.as_ref().is_some_and(|u| matches!(u.state(), crate::update::State::Ready { .. }));

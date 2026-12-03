@@ -1,0 +1,51 @@
+name: iOS
+
+# Builds the iOS port on a macOS runner: a fast type-check first, then the release
+# binary wrapped as an unsigned IPA (sign it while installing: AltStore, Sideloadly, ...).
+on:
+  push:
+    branches: [ios-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-check
+      - name: Type-check for iOS
+        run: cargo check --locked --target aarch64-apple-ios --message-format short
+
+  ipa:
+    needs: check
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-release
+      - name: Build
+        run: cargo build --release --locked --target aarch64-apple-ios
+      - name: Make the IPA
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          ios/bundle.sh target/aarch64-apple-ios/release/ytm-rs "$version" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytm-rs-ios-unsigned
+          path: out/ytm-rs-ios-unsigned.ipa
