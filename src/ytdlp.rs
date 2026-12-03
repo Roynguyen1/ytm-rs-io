@@ -136,6 +136,10 @@ fn has_runtime() -> bool {
 }
 
 pub async fn resolve(http: &reqwest::Client, data_dir: &Path, cookie: &str, video_id: &str, format: Format) -> anyhow::Result<Stream> {
+    // iOS can't start other programs: no yt-dlp there.
+    if cfg!(target_os = "ios") {
+        anyhow::bail!("yt-dlp isn't available on iOS");
+    }
     let bin = ensure(http, data_dir, BIN, REPO, ASSET, MAX_AGE).await?;
     // Signed in, yt-dlp can't get at the audio without solving YouTube's challenges: with
     // Node or Deno installed, or the Node fetched for it. Until that's here, QuickJS, at

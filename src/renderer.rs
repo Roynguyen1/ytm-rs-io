@@ -81,7 +81,14 @@ pub fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     setup.instance_descriptor.backends = backends();
     let device = setup.device_descriptor.clone();
-    setup.device_descriptor = std::sync::Arc::new(move |adapter| wgpu::DeviceDescriptor { memory_hints: wgpu::MemoryHints::MemoryUsage, ..device(adapter) });
+    setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+        let base = device(adapter);
+        // iOS GPUs (and the simulator's) offer less than eframe's default limits ask for
+        // (15 inter-stage shader variables, not 16), and the device then fails to open:
+        // there, ask for exactly what the GPU has. The UI needs far less either way.
+        let required_limits = if cfg!(target_os = "ios") { adapter.limits() } else { base.required_limits.clone() };
+        wgpu::DeviceDescriptor { memory_hints: wgpu::MemoryHints::MemoryUsage, required_limits, ..base }
+    });
     eframe::egui_wgpu::WgpuConfiguration {
         surface: eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY,
         wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(setup),

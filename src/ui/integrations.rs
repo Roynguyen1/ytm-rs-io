@@ -349,6 +349,10 @@ impl App {
     /// Automatic update checks: shortly after launch, then every six hours.
     pub(super) fn tick_updates(&mut self, ctx: &egui::Context, now: f64) {
         use crate::update::{State, Updater};
+        // An installed IPA can't replace itself (and the releases have no iOS build to fetch).
+        if cfg!(target_os = "ios") {
+            return;
+        }
         if self.updater.is_none() {
             let c = ctx.clone();
             self.updater = Some(Updater::new(self.backend.data_dir(), self.update_nightly, move || c.request_repaint()));

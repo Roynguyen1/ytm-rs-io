@@ -1,3 +1,5 @@
+// ytm-rs: vendored for the iOS simulator target; its generated bindings warn on every build.
+#![allow(unpredictable_function_pointer_comparisons)]
 //!
 //! [![Latest Version]][crates.io]
 //! [![docs]][docs.rs]
