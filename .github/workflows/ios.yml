@@ -14,6 +14,11 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+# The C parts (openh264, quickjs) and the Rust linker must agree on the oldest iOS: left
+# unset, rustc links for iOS 10 and `___chkstk_darwin` (iOS 13+) is missing. Matches Info.plist.
+env:
+  IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+
 jobs:
   check:
     runs-on: macos-15
