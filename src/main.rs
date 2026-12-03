@@ -351,6 +351,7 @@ fn main() -> eframe::Result {
             }
             // Start a fresh process: eframe's event loop and GPU state cannot be reset
             // after a failed OpenGL startup.
+            #[cfg(not(target_os = "ios"))]
             renderer::Renderer::OpenGl if !started.get()
                 && !renderer::retrying()
                 && matches!(error, eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..) | eframe::Error::OpenGL(_))

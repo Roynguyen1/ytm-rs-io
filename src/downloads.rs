@@ -274,10 +274,14 @@ fn retime_settled(video_id: &str, wait: impl FnOnce()) -> bool {
 pub fn pick_folder(ctx: &egui::Context) {
     let ctx = ctx.clone();
     std::thread::spawn(move || {
+        // iOS has no folder picker: downloads stay in the app's own folder.
+        #[cfg(not(target_os = "ios"))]
         if let Some(dir) = rfd::FileDialog::new().set_title("Download folder").set_directory(folder()).pick_folder() {
             set_folder(dir);
             ctx.request_repaint();
         }
+        #[cfg(target_os = "ios")]
+        let _ = &ctx;
     });
 }
 
