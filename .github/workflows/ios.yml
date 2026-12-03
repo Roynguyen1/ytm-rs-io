@@ -1,7 +1,8 @@
 name: iOS
 
-# Builds the iOS port on a macOS runner: a fast type-check first, then the release
-# binary wrapped as an unsigned IPA (sign it while installing: AltStore, Sideloadly, ...).
+# Builds the iOS port on a macOS runner and wraps the release binary as an unsigned IPA
+# (sign it while installing: AltStore, Sideloadly, ...). One job only: macOS runners are
+# scarce, and the release build reports every compile error a separate check would.
 on:
   push:
     branches: [ios-port]
@@ -20,37 +21,50 @@ env:
   IPHONEOS_DEPLOYMENT_TARGET: "15.0"
 
 jobs:
-  check:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ios-check
-      - name: Type-check for iOS
-        run: cargo check --locked --target aarch64-apple-ios --message-format short
-
   ipa:
-    needs: check
     runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
+
       - uses: Swatinem/rust-cache@v2
         with:
           key: ios-release
+
       - name: Build
         run: cargo build --release --locked --target aarch64-apple-ios
+
+      - name: Check the binary is for iOS 15 on arm64
+        run: |
+          bin=target/aarch64-apple-ios/release/ytm-rs
+          lipo -info "$bin"
+          lipo -info "$bin" | grep -q arm64
+          otool -l "$bin" | grep -A4 LC_BUILD_VERSION
+          otool -l "$bin" | grep -A4 LC_BUILD_VERSION | grep -q 'minos 15.0'
+
       - name: Make the IPA
         run: |
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           sh ios/bundle.sh target/aarch64-apple-ios/release/ytm-rs "$version" out
+
+      - name: Check the IPA
+        run: |
+          unzip -l out/ytm-rs-ios-unsigned.ipa
+          rm -rf /tmp/ipa-check && mkdir /tmp/ipa-check
+          unzip -q out/ytm-rs-ios-unsigned.ipa -d /tmp/ipa-check
+          app=/tmp/ipa-check/Payload/ytm-rs.app
+          test -x "$app/ytm-rs"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = ytm-rs
+          plutil -extract CFBundleShortVersionString raw "$app/Info.plist"
+          ls -l "$app"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ytm-rs-ios-unsigned
           path: out/ytm-rs-ios-unsigned.ipa
+          if-no-files-found: error
