@@ -159,3 +159,6 @@ winresource = "0.1.31"
 epaint = { path = "vendor/epaint" }
 souvlaki = { path = "vendor/souvlaki" }
 winit = { path = "vendor/winit" }
+# openh264-sys2 taking the iOS simulator target (`sim` env) as iOS: see the ytm-rs note in
+# vendor/openh264-sys2/build.rs.
+openh264-sys2 = { path = "vendor/openh264-sys2" }
