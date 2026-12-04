@@ -1344,6 +1344,7 @@ const HEAVIER: &[(&str, [(&str, u32); 2])] = &[
     ("C:\\Windows\\Fonts\\ebrima.ttf", [("C:\\Windows\\Fonts\\ebrimabd.ttf", 0), ("C:\\Windows\\Fonts\\ebrimabd.ttf", 0)]),
 ];
 #[cfg(not(windows))]
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 const HEAVIER: &[(&str, [(&str, u32); 2])] = &[];
 
 #[cfg(target_os = "macos")]
@@ -1354,7 +1355,7 @@ const CANDIDATES: &[(&str, u32)] = &[
     ("/System/Library/Fonts/Apple Symbols.ttf", 0),
 ];
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
 const CANDIDATES: &[(&str, u32)] = &[
     ("/usr/share/fonts/noto/NotoSans-Regular.ttf", 0),
     ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 0),
@@ -1364,6 +1365,67 @@ const CANDIDATES: &[(&str, u32)] = &[
     ("/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf", 0),
     ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0),
 ];
+
+/// iOS's fallbacks, by PostScript name: regular, semibold and bold, for CJK, Thai, Indic,
+/// Arabic and symbols. Their files aren't at fixed paths (and the simulator's are under
+/// its runtime's root), so CoreText is asked where each is.
+#[cfg(target_os = "ios")]
+const IOS_FALLBACKS: &[[&str; 3]] = &[
+    ["PingFangSC-Regular", "PingFangSC-Semibold", "PingFangSC-Semibold"], // Simplified Chinese
+    ["PingFangTC-Regular", "PingFangTC-Semibold", "PingFangTC-Semibold"], // Traditional Chinese
+    ["HiraginoSans-W3", "HiraginoSans-W6", "HiraginoSans-W6"],             // Japanese
+    ["AppleSDGothicNeo-Regular", "AppleSDGothicNeo-SemiBold", "AppleSDGothicNeo-Bold"], // Korean
+    ["Thonburi", "Thonburi-Bold", "Thonburi-Bold"],                        // Thai
+    ["KohinoorDevanagari-Regular", "KohinoorDevanagari-Semibold", "KohinoorDevanagari-Semibold"], // Hindi
+    ["KohinoorBangla-Regular", "KohinoorBangla-Semibold", "KohinoorBangla-Semibold"],
+    ["KohinoorTelugu-Regular", "KohinoorTelugu-Medium", "KohinoorTelugu-Medium"],
+    ["GeezaPro", "GeezaPro-Bold", "GeezaPro-Bold"],                        // Arabic
+    ["AppleSymbols", "AppleSymbols", "AppleSymbols"],
+];
+
+/// iOS's fallbacks at weight `w` (0 regular, 1 semibold, 2 bold): each one's face of
+/// that weight where it has one, else its regular; one CoreText can't find is left out.
+#[cfg(target_os = "ios")]
+fn ios_fallbacks(w: usize) -> Vec<(String, Face)> {
+    let found: Vec<(String, Face)> = IOS_FALLBACKS
+        .iter()
+        .filter_map(|names| {
+            [names[w.min(2)], names[0]].into_iter().find_map(|name| {
+                let path = ios_font_file(name)?;
+                let bytes = map(&path)?;
+                // CoreText answers with its closest font for a name it lacks: only the face of this name will do.
+                let index = face_named(bytes, name)?;
+                Some((format!("sys:{name}"), Face { bytes, index, wght: None, opsz: None }))
+            })
+        })
+        .collect();
+    if w == 0 {
+        log::info!("fonts: iOS fallbacks {:?}", found.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+    }
+    found
+}
+
+/// The file CoreText has the font with this PostScript name (or its closest) in.
+#[cfg(target_os = "ios")]
+fn ios_font_file(name: &str) -> Option<std::path::PathBuf> {
+    use objc2_core_foundation::{CFString, CFURL};
+    use objc2_core_text::{CTFont, kCTFontURLAttribute};
+    // SAFETY: a null matrix is allowed (the identity); the key is CoreText's own constant.
+    let font = unsafe { CTFont::with_name(&CFString::from_str(name), 12.0, std::ptr::null()) };
+    let url = unsafe { font.attribute(kCTFontURLAttribute) }?.downcast::<CFURL>().ok()?;
+    url.to_file_path()
+}
+
+/// The index of the face whose PostScript name is `name` in a font file or collection.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+fn face_named(bytes: &[u8], name: &str) -> Option<u32> {
+    use skrifa::MetadataProvider;
+    let file = skrifa::raw::FileRef::new(bytes).ok()?;
+    file.fonts().enumerate().find_map(|(i, font)| {
+        let ps = font.ok()?.localized_strings(skrifa::string::StringId::POSTSCRIPT_NAME).english_or_first()?;
+        ps.chars().eq(name.chars()).then_some(i as u32)
+    })
+}
 
 /// Ascent and line height in em, as egui lays text out (skrifa's metrics: OS/2 typo
 /// values when the font asks for them, else hhea).
@@ -1427,6 +1489,9 @@ pub fn install_fonts(ctx: &egui::Context, ui_font: &str, others: &[&str]) {
     static SYSTEM: std::sync::OnceLock<Fallbacks> = std::sync::OnceLock::new();
     let system = SYSTEM.get_or_init(|| {
         std::array::from_fn(|w| {
+            #[cfg(target_os = "ios")]
+            return ios_fallbacks(w);
+            #[cfg(not(target_os = "ios"))]
             CANDIDATES
                 .iter()
                 .filter_map(|&(path, index)| {

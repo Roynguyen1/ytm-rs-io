@@ -91,6 +91,9 @@ global-hotkey = "0.9"
 eframe = { version = "0.37", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "links", "accesskit", "persistence"] }
 # rquickjs ships no pre-made bindings for iOS: generate them (needs libclang, present on macOS).
 rquickjs = { version = "0.14.0", features = ["bindgen"] }
+# Where the system's CJK and other fallback fonts are (theme.rs): CoreText knows.
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFString", "CFURL", "CFCGTypes"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFont", "CTFontDescriptor"] }
 
 [target.'cfg(windows)'.dependencies]
 # Windows Credential Manager, for the Google and Spotify sign-ins.
