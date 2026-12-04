@@ -1838,11 +1838,13 @@ pub fn shelf_header(ui: &mut Ui, title: &str, strap: Option<&str>, strap_thumb: 
             paint_remote(ui, url, r, 20.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             ui.add_space(4.0);
         }
-        ui.vertical(|ui| {
+        // A title too long for the row (a phone's) wraps short of the arrows, not under them.
+        let room = (ui.available_width() - if arrows { 84.0 } else { 0.0 }).max(80.0);
+        ui.allocate_ui_with_layout(vec2(room, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
             if let Some(s) = strap {
                 ui.label(egui::RichText::new(s.to_uppercase()).font(theme::semibold(12.0)).color(theme::with_alpha(theme::text_dim(), look.strap_alpha)));
             }
-            ui.label(egui::RichText::new(title).font(theme::weighted(look.heading_weight, look.heading_px)).extra_letter_spacing(look.heading_tracking_em * look.heading_px).color(theme::text()));
+            ui.add(egui::Label::new(egui::RichText::new(title).font(theme::weighted(look.heading_weight, look.heading_px)).extra_letter_spacing(look.heading_tracking_em * look.heading_px).color(theme::text())).wrap());
         });
         if arrows {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

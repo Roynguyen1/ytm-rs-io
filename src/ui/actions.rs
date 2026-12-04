@@ -9,7 +9,7 @@ use crate::model::{Target, Track};
 use super::lists::{self, LIBRARY_SONGS, LIKED_MUSIC};
 use super::queue::QueueFill;
 use super::undo::Undo;
-use super::{Action, App, Dialog, LibTab, NpTab, Page, Unlike, jam, palette, transfer};
+use super::{Action, App, Dialog, LibTab, NpTab, Page, Unlike, jam, palette, phone, transfer};
 
 impl App {
     pub(super) fn heard_like_action(&self, like: bool) -> Option<Action> {
@@ -385,7 +385,12 @@ impl App {
                     self.np_open = open;
                 }
             }
-            Action::Mini(on) => self.mini.request(on),
+            // Not on an iPhone or iPad (Ctrl+M on an iPad's keyboard): their window can't shrink to a strip.
+            Action::Mini(on) => {
+                if !(on && phone::enabled()) {
+                    self.mini.request(on);
+                }
+            }
         }
     }
 

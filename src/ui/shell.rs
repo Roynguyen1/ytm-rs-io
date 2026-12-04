@@ -328,7 +328,8 @@ pub fn rail_w(app: &App) -> f32 {
 /// Whether the sidebar shows as a rail: the listener's choice, turned around in a theme
 /// that starts as one, so the same button opens and closes it either way.
 pub fn is_rail(app: &App) -> bool {
-    app.sidebar_collapsed != app.look().app.nav_item.rail
+    // A tablet's narrower window always has the rail: the page needs the room.
+    app.form == super::phone::Form::Tablet || app.sidebar_collapsed != app.look().app.nav_item.rail
 }
 
 /// How collapsed the sidebar is, 0 (full) to 1 (icon rail), eased over the toggle.
@@ -747,18 +748,20 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
         if icon_button(ui, icon::CHEVRON_LEFT, 20.0, crate::tr!("nav-back"), false).clicked() {
             app.nav_back(ui.ctx());
         }
-        if icon_button(ui, icon::CHEVRON_RIGHT, 20.0, crate::tr!("nav-forward"), false).clicked() {
+        // A phone's row has room for Back only; its tabs reload their page.
+        let phone = app.form == super::phone::Form::Phone;
+        if !phone && icon_button(ui, icon::CHEVRON_RIGHT, 20.0, crate::tr!("nav-forward"), false).clicked() {
             app.nav_forward();
         }
-        if refresh_button(ui).clicked() {
+        if !phone && refresh_button(ui).clicked() {
             app.refresh();
         }
-        ui.add_space(12.0);
+        ui.add_space(if phone { 4.0 } else { 12.0 });
 
         // Room for the account button, and the window buttons when they're over this row;
         // in a narrow window the box gives way rather than run under them.
         let reserve = if in_notch { 0.0 } else { 50.0 } + super::titlebar::right_gap(ui.ctx(), ui.max_rect(), 20.0);
-        let narrowest = if super::titlebar::custom() { 120.0 } else { 240.0 };
+        let narrowest = if super::titlebar::custom() || phone { 120.0 } else { 240.0 };
         let sl = &app.look().app.search_look;
         let width = (ui.available_width() - reserve).clamp(narrowest, sl.max_px.max(narrowest));
         // Anywhere on the pill focuses the box, not just on the text area inside it.
@@ -1443,7 +1446,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     // Where the song starts: at the left, or just right of the left-hand transport, the
     // middle of what's left then being about the bar's.
     let art_side = chrome.thumb_px.unwrap_or(full.height() - 26.0).clamp(28.0, 64.0);
-    let show_dislike = app.rating_settings.player_button;
+    // A phone lying down has the bar narrower than any desktop window: the title needs Dislike's room.
+    let show_dislike = app.rating_settings.player_button && !(app.form == super::phone::Form::Tablet && full.width() < 900.0);
     let song_tail = if show_dislike { 116.0 } else { 80.0 };
     // How wide the longer of the title and byline really is, buttons excluded.
     let song_text = track.as_ref().map_or(0.0, |t| {
@@ -1787,7 +1791,9 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     if right_btn(ui, if app.np_open { icon::CHEVRON_DOWN } else { icon::CHEVRON_UP }, crate::tr!("ui-now-playing"), app.np_open).clicked() {
         app.actions.push(Action::OpenNowPlaying(!app.np_open));
     }
-    if right_btn(ui, icon::PICTURE_IN_PICTURE, crate::tr!("ui-mini-shortcut"), false).clicked() {
+    // An iPhone's or iPad's window can't shrink to a strip: there the lock screen and
+    // the Dynamic Island show what's playing.
+    if !super::phone::enabled() && right_btn(ui, icon::PICTURE_IN_PICTURE, crate::tr!("ui-mini-shortcut"), false).clicked() {
         app.actions.push(Action::Mini(true));
     }
     if right_btn(ui, icon::LIST_MUSIC, crate::tr!("ui-queue"), app.queue_shown()).clicked() {

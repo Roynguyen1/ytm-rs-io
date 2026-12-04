@@ -38,10 +38,17 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
         return;
     }
     let screen = ctx.content_rect();
+    let phone = app.form == super::phone::Form::Phone;
+    // On a phone or tablet it covers the whole screen, under the status bar and the home
+    // indicator too; what's on it stays in the safe area, `screen`. (Elsewhere they're one.)
+    let outer = ctx.viewport_rect();
+    let drop = outer.height() * (1.0 - t);
     // One sheet the size of the window, coming up from its bottom edge. The player bar
     // stays over it (on its own layer, above this one), so it slides up behind the bar,
     // and around a floating bar it shows the whole way.
-    let sheet = screen.translate(vec2(0.0, screen.height() * (1.0 - t)));
+    let sheet = screen.translate(vec2(0.0, drop));
+    // The same, out to the screen's edges: its backdrop.
+    let bleed = outer.translate(vec2(0.0, drop));
     // Its content, where it sits once the sheet is up: above the bar, moving with the sheet.
     let content_h = if app.fullscreen { screen.height() } else { screen.height() - app.bar_height() };
     let rect = Rect::from_min_size(sheet.min, vec2(sheet.width(), content_h));
@@ -56,7 +63,8 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
         .interactable(t >= 1.0)
         .show(ctx, |ui| {
             let shown = sheet.intersect(screen);
-            ui.set_clip_rect(shown.intersect(ui.clip_rect()));
+            let bleed_shown = bleed.intersect(outer);
+            ui.set_clip_rect(if bleed != sheet { bleed_shown } else { shown.intersect(ui.clip_rect()) });
             // A soft shadow over the page it's covering, so its top edge isn't a hard cut.
             // Once it's all the way up that's above the window.
             if !app.fullscreen && t < 1.0 {
@@ -86,9 +94,10 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
                 }
             }
             let [pad_x, pad_y] = look.now_playing.fullscreen_padding.filter(|_| app.fullscreen).unwrap_or([32.0, 20.0]);
-            let area = rect.shrink2(vec2(pad_x, pad_y));
+            // A phone's: narrower sides.
+            let area = if phone { Rect::from_min_max(rect.min + vec2(16.0, 12.0), rect.max - vec2(16.0, 4.0)) } else { rect.shrink2(vec2(pad_x, pad_y)) };
             let behind = behind_panel(app, ui.ctx(), area, now);
-            backdrop(app, ui, sheet, shown, now, behind);
+            backdrop(app, ui, bleed, bleed_shown, now, behind);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
             body(app, &mut child, now);
             // A finger swiping down it closes it, as on the bar; not one dragging the
@@ -847,7 +856,13 @@ fn np_rects(area: Rect, fullscreen: bool) -> (Rect, Rect) {
 fn portrait_layout(ctx: &egui::Context, content: Rect) -> bool {
     let id = egui::Id::unique("np-portrait");
     let was = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    let now = is_portrait(content.size(), was);
+    let now = match super::phone::current(ctx) {
+        // A phone stood up always stacks, however short its screen (an iPhone SE's).
+        super::phone::Form::Phone => true,
+        // A tablet stood up is less tall than a portrait monitor: about 1.3 under the bar.
+        super::phone::Form::Tablet => content.height() >= content.width() * if was { 1.1 } else { 1.15 },
+        super::phone::Form::Full => is_portrait(content.size(), was),
+    };
     if now != was {
         ctx.data_mut(|d| d.insert_temp(id, now));
     }
@@ -900,7 +915,10 @@ fn portrait_panel(look: &crate::preset::Preset, content: Rect, fullscreen: bool)
 
 /// Room for lyrics beside something else.
 fn content_wide(ctx: &egui::Context, area: Rect) -> bool {
-    !portrait_layout(ctx, area) && area.width() >= 860.0
+    // A phone lying down, or an iPad's narrower window: the cover beside the lyrics still
+    // fits from about 600 points, as on a phone's own player.
+    let least = if super::phone::current(ctx) == super::phone::Form::Tablet { 600.0 } else { 860.0 };
+    !portrait_layout(ctx, area) && area.width() >= least
 }
 
 /// Upper pixel bound imposed by the theme on the artwork size; by the window's width

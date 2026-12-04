@@ -148,7 +148,8 @@ fn main() -> eframe::Result {
         .with_title("YT Music")
         .with_app_id("ytm-rs")
         .with_inner_size(DEFAULT_SIZE)
-        .with_min_inner_size(MIN_SIZE)
+        // The `YTM_PHONE` dev hook tries the phone layout, which needs a phone's width.
+        .with_min_inner_size(if std::env::var_os("YTM_PHONE").is_some() { [320.0, 480.0] } else { MIN_SIZE })
         // Windows, and Linux where the desktop draws none: the app draws its own title
         // bar (see `ui::titlebar`).
         .with_decorations(!ui::custom_titlebar())

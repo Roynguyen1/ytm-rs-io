@@ -69,9 +69,10 @@ jobs:
           path: out/ytm-rs-ios-unsigned.ipa
           if-no-files-found: error
 
-  # Runs the app on an iPhone simulator and keeps what it showed: screenshots, its log
-  # (stderr: a debug build logs there), the system log and any crash report. Separate
-  # from the IPA job, so a simulator problem never holds the IPA back.
+  # Runs the app on simulators of several sizes (iPhone SE, one with a Dynamic Island, a
+  # Pro Max, iPads) and keeps what each showed: Home with a song playing and now playing,
+  # as screenshots, with the app's logs and any crash report (see ios/sim-shots.sh).
+  # Separate from the IPA job, so a simulator problem never holds the IPA back.
   simulator:
     runs-on: macos-15
     timeout-minutes: 90
@@ -99,46 +100,16 @@ jobs:
           plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' sim/Payload/ytm-rs.app/Info.plist
           plutil -lint sim/Payload/ytm-rs.app/Info.plist
 
-      - name: Boot an iPhone
+      - name: Run on iPhones and an iPad
+        timeout-minutes: 40
         run: |
           xcrun simctl list devices available
-          udid=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          devs = json.load(sys.stdin)["devices"]
-          phones = [d for rt, ds in sorted(devs.items(), reverse=True) if "iOS" in rt for d in ds if d["name"].startswith("iPhone")]
-          print(phones[0]["udid"])
-          ')
-          echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$udid" -b
+          sh ios/sim-shots.sh sim/Payload/ytm-rs.app sim-out
 
-      - name: Install and launch
-        continue-on-error: true
-        env:
-          SIMCTL_CHILD_RUST_LOG: warn,ytm_rs=debug
-          SIMCTL_CHILD_RUST_BACKTRACE: "1"
-        run: |
-          mkdir -p sim-out
-          xcrun simctl install "$UDID" sim/Payload/ytm-rs.app
-          xcrun simctl launch --terminate-running-process --stdout="$PWD/sim-out/stdout.txt" --stderr="$PWD/sim-out/stderr.txt" "$UDID" io.github.grapedjuice.ytm-rs.ios
-          sleep 15
-          xcrun simctl io "$UDID" screenshot sim-out/after-15s.png
-          sleep 30
-          xcrun simctl io "$UDID" screenshot sim-out/after-45s.png
-
-      - name: Collect what happened
+      - name: Describe the screenshots
         if: always()
         run: |
-          mkdir -p sim-out
-          echo "--- still running?"
-          xcrun simctl spawn "$UDID" launchctl list | grep -i ytm || echo "ytm-rs is NOT running"
-          echo "--- app stderr (last 80 lines)"
-          tail -n 80 sim-out/stderr.txt 2>/dev/null || echo "(none)"
-          xcrun simctl spawn "$UDID" log show --style compact --last 5m --predicate 'process == "ytm-rs"' > sim-out/system-log.txt 2>&1 || true
-          echo "--- system log (last 40 lines)"
-          tail -n 40 sim-out/system-log.txt
-          cp ~/Library/Logs/DiagnosticReports/ytm-rs*.ips sim-out/ 2>/dev/null && echo "--- crash report saved" || echo "--- no crash report"
-          for f in sim-out/ytm-rs*.ips; do [ -f "$f" ] && head -c 3000 "$f"; done
-          # What the screenshots show, in text: how much is drawn, and its main colours.
+          # What each shows, in text: how much is drawn, and its main colours.
           python3 -m venv /tmp/pyv && /tmp/pyv/bin/pip install --quiet pillow
           for f in sim-out/*.png; do
             [ -f "$f" ] || continue
