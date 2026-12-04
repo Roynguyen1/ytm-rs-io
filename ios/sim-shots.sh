@@ -35,7 +35,7 @@ run() {
     name=$2
     shift 2
     xcrun simctl terminate "$udid" "$bundle" 2>/dev/null
-    env SIMCTL_CHILD_RUST_LOG=warn,ytm_rs=info SIMCTL_CHILD_YTM_SMOKE="$song" "$@" \
+    env SIMCTL_CHILD_RUST_LOG=warn,ytm_rs=info SIMCTL_CHILD_RUST_BACKTRACE=1 SIMCTL_CHILD_YTM_SMOKE="$song" "$@" \
         xcrun simctl launch --terminate-running-process --stdout="$PWD/$out/$name.out.txt" --stderr="$PWD/$out/$name.log.txt" "$udid" "$bundle"
     # Time to load Home, find the song, start it and fetch its lyrics.
     sleep 40

@@ -142,6 +142,11 @@ unsafe fn set_playback_metadata(metadata: MediaMetadata) {
 
 unsafe fn load_and_set_playback_artwork(url: String, for_counter: usize) {
     let (image, size) = load_image_from_url(&url);
+    // ytm-rs: a cover that couldn't be read leaves the artwork as it was; setting nil
+    // in the dictionary would throw.
+    if image == nil {
+        return;
+    }
     let artwork = mp_artwork(image, size);
     if GLOBAL_METADATA_COUNTER.load(Ordering::SeqCst) == for_counter {
         set_playback_artwork(artwork);
@@ -298,13 +303,22 @@ unsafe fn ns_url(value: &str) -> id {
 
 #[cfg(target_os = "ios")]
 unsafe fn load_image_from_url(url: &str) -> (id, CGSize) {
-    let image_data = fs::read(&url).unwrap();
-    let base64_data = base64::encode(image_data);
-    let base64_ns_string = ns_string(&base64_data);
-
-    let ns_data: id = msg_send!(class!(NSData), alloc);
-    let ns_data: id = msg_send!(ns_data, initWithBase64EncodedString: base64_ns_string
-                                          options: 0);
+    // ytm-rs: the cover is a web address (a file's with `file://`, or a plain path), read
+    // here on the dispatch queue it's handed to. Upstream read every one as a path and
+    // panicked on a web address. One that can't be read gives no image.
+    let ns_data: id = if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file://") {
+        let address = ns_url(url);
+        if address == nil {
+            return (nil, CGSize::new(0.0, 0.0));
+        }
+        msg_send!(class!(NSData), dataWithContentsOfURL: address)
+    } else {
+        match fs::read(url) {
+            Ok(bytes) => msg_send!(class!(NSData), dataWithBytes: bytes.as_ptr() as *const std::ffi::c_void
+                                                   length: bytes.len() as NSUInteger),
+            Err(_) => nil,
+        }
+    };
     if ns_data == nil {
         return (nil, CGSize::new(0.0, 0.0));
     }
