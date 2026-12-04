@@ -1371,9 +1371,16 @@ const CANDIDATES: &[(&str, u32)] = &[
 /// its runtime's root), so CoreText is asked where each is.
 #[cfg(target_os = "ios")]
 const IOS_FALLBACKS: &[[&str; 3]] = &[
+    // Japanese first, as on Windows; a character it lacks comes from the Chinese fonts.
+    ["HiraginoSans-W3", "HiraginoSans-W6", "HiraginoSans-W6"],             // Japanese
     ["PingFangSC-Regular", "PingFangSC-Semibold", "PingFangSC-Semibold"], // Simplified Chinese
     ["PingFangTC-Regular", "PingFangTC-Semibold", "PingFangTC-Semibold"], // Traditional Chinese
-    ["HiraginoSans-W3", "HiraginoSans-W6", "HiraginoSans-W6"],             // Japanese
+    // PingFang is one of iOS's hidden system fonts, its names starting with a dot; and
+    // Heiti, should neither answer (Hiragino lacks many Simplified characters).
+    [".PingFangSC-Regular", ".PingFangSC-Semibold", ".PingFangSC-Semibold"],
+    [".PingFangTC-Regular", ".PingFangTC-Semibold", ".PingFangTC-Semibold"],
+    ["STHeitiSC-Light", "STHeitiSC-Medium", "STHeitiSC-Medium"],
+    ["STHeitiTC-Light", "STHeitiTC-Medium", "STHeitiTC-Medium"],
     ["AppleSDGothicNeo-Regular", "AppleSDGothicNeo-SemiBold", "AppleSDGothicNeo-Bold"], // Korean
     ["Thonburi", "Thonburi-Bold", "Thonburi-Bold"],                        // Thai
     ["KohinoorDevanagari-Regular", "KohinoorDevanagari-Semibold", "KohinoorDevanagari-Semibold"], // Hindi
@@ -1394,7 +1401,12 @@ fn ios_fallbacks(w: usize) -> Vec<(String, Face)> {
                 let path = ios_font_file(name)?;
                 let bytes = map(&path)?;
                 // CoreText answers with its closest font for a name it lacks: only the face of this name will do.
-                let index = face_named(bytes, name)?;
+                let Some(index) = face_named(bytes, name) else {
+                    if w == 0 {
+                        log::info!("fonts: no {name} (CoreText gave {})", path.display());
+                    }
+                    return None;
+                };
                 Some((format!("sys:{name}"), Face { bytes, index, wght: None, opsz: None }))
             })
         })
